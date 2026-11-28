@@ -28,7 +28,10 @@ FlagPilot AI connects to self-hosted Flagsmith and brings configuration observat
 
 ## Demo
 
-[Project demo](https://youtu.be/LuE8GjeYIS0)
+
+[![FlagPilot AI Demo](https://img.youtube.com/vi/LuE8GjeYIS0/maxresdefault.jpg)](https://youtu.be/LuE8GjeYIS0)
+
+
 
 The 2:28 narrated demonstration follows a healthy checkout through an intentional feature flag-induced failure and verified recovery.
 
