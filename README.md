@@ -1,8 +1,8 @@
 # FlagPilot AI
 
-[![Hosted acceptance on main](https://github.com/GITHUB_OWNER/flagpilot-ai/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/GITHUB_OWNER/flagpilot-ai/actions/workflows/ci.yml)
+[![Hosted acceptance on main](https://github.com/Imran-Ghafoor594/flagpilot-ai/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Imran-Ghafoor594/flagpilot-ai/actions/workflows/ci.yml)
 
-**No local Docker required for acceptance.** Push the source to your public GitHub repository to run the complete Docker scenario on a standard hosted Ubuntu runner. See the [publication, workflow and Codespaces recording guide](docs/github-release.md). The badge uses the publishing account configured in that guide.
+**Hosted Docker acceptance passed.** All 27 cases passed with zero skips. Flagsmith retained its flag states across container recreation. [Verified run](https://github.com/Imran-Ghafoor594/flagpilot-ai/actions/runs/46168593050) · [Interactive demo without local Docker](docs/github-release.md)
 
 A local release-safety workspace for self-hosted Flagsmith. Compare environments, capture a working checkout configuration, investigate a failed request and restore selected defaults with a human approval and a fresh verification read.
 
