@@ -1,0 +1,13 @@
+# Demo script · 2 minutes 30 seconds
+
+Use two browser tabs and a terminal. Prepare the isolated local project, seed development drift, start the poller and connect the operator before recording. Keep tokens, browser network headers and the private .env off camera. Use the actual snapshot ID printed during this take.
+
+| Time | Action | Voiceover |
+|---|---|---|
+| 0:00–0:15 | Place a successful Field Supply order. Open FlagPilot beside the checkout. | “The same checkout code can succeed one minute and fail the next. A feature flag can change between requests. When that happens, which setting changed, and how do we put it back safely?” |
+| 0:15–0:35 | Show the local Flagsmith project briefly. Compare Development with Demo Production in FlagPilot. Filter to differences. | “This is our own Flagsmith instance. Its Management API supplies these defaults. Development has experimental checkout enabled. Demo Production uses the stable path. We can acknowledge an intentional difference without changing either environment.” |
+| 0:35–0:55 | Run the confirmed scenario from the README. Hold on its snapshot ID. | “Watch the baseline. Before enabling the experimental checkout and its fault injector, the scenario captures the working configuration in SQLite. We now have a specific recovery point.” |
+| 0:55–1:15 | Place another order. Hold on the error and experimental path. | “Same synthetic shopper. Same application build. The official Flagsmith SDK evaluated this request and selected the experimental path. The labeled fault injector interrupted it. This is an executed demo request.” |
+| 1:15–1:40 | Refresh Incident timeline. Open Evidence on the error and a configuration observation. | “Here is the failed request, its latency and its environment. Here is the change seen by the poller. Their timestamps give us a lead. The checkout evidence tells us which path actually ran.” |
+| 1:40–2:05 | Open Rollback review. Select the printed snapshot and both flags. Click Preview rollback. Pause on the two transitions. | “The proposal names the exact states we selected. The risk score is a heuristic. Approval is a separate operator action. If another writer has changed a selected state since this preview, the stale approval is rejected.” |
+| 2:05–2:30 | Confirm. Show both verified outcomes and place one more order. End on successful stable checkout. | “FlagPilot read the current configuration, recorded each write and checked the result through fresh reads. Both flags show verified. Now the same shopper completes a stable checkout again. That last request is our application-level recovery check.” |

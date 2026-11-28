@@ -1,0 +1,39 @@
+name: flagpilot-local
+x-flagsmith: &flagsmith
+  image: flagsmith/flagsmith:2.295.2@sha256:48905c664152d8ae2c843ec9cee72ff197e7caff6e91b959bb851a235915ea35
+  environment:
+    DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?run init}@postgres:5432/flagsmith
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?run init}
+    WAREHOUSE_CREDENTIALS_SECRET: ${WAREHOUSE_CREDENTIALS_SECRET:?run init}
+    FLAGSMITH_DOMAIN: localhost:8000
+    DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+    USE_POSTGRES_FOR_ANALYTICS: 'true'
+    TASK_RUN_METHOD: SYNCHRONOUSLY
+    ENABLE_TELEMETRY: "false"
+    FLAGSMITH_ON_FLAGSMITH_SERVER_OFFLINE_MODE: "true"
+services:
+  postgres:
+    image: postgres:15.5-alpine
+    environment:
+      POSTGRES_DB: flagsmith
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run init}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres -d flagsmith]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  migrate:
+    <<: *flagsmith
+    command: [migrate]
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck: {disable: true}
+  flagsmith:
+    <<: *flagsmith
+    command: [serve]
+    ports: ['127.0.0.1:8000:8000']
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+volumes:
+  pgdata:

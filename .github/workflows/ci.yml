@@ -1,0 +1,101 @@
+name: FlagPilot checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      FLAGPILOT_TEST_INSTANCE: isolated
+      FLAGPILOT_WRITES: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm}
+      - name: Install and check sources
+        run: npm ci && npm run lint && npm run typecheck
+      - name: Unit tests
+        run: npm test -- --reporter=junit --outputFile="$RUNNER_TEMP/unit.xml"
+      - name: Build dashboard and checkout
+        run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Start pinned Flagsmith and PostgreSQL
+        run: |
+          node scripts/init.mjs
+          node --env-file=.env -e 'for (const k of ["FLAGPILOT_TOKEN", "POSTGRES_PASSWORD", "DJANGO_SECRET_KEY", "WAREHOUSE_CREDENTIALS_SECRET"]) console.log("::add-mask::"+process.env[k])'
+          docker compose config --quiet
+          docker compose up -d --wait --wait-timeout 360
+      - name: Bootstrap the ephemeral CI instance
+        run: |
+          set -euo pipefail
+          docker compose exec -T -e ALLOW_ADMIN_INITIATION_VIA_CLI=true -e ADMIN_EMAIL=operator@localhost.invalid -e ORGANISATION_NAME=FlagPilot -e 'PROJECT_NAME=FlagPilot Demo' flagsmith flagsmith bootstrap > /dev/null 2>&1
+          key=$(docker compose exec -T flagsmith flagsmith shell -c 'from organisations.models import Organisation; from api_keys.models import MasterAPIKey; print(MasterAPIKey.objects.create_key(name="CI",organisation=Organisation.objects.get(name="FlagPilot"))[1])' | tail -1)
+          [[ "$key" =~ ^[A-Za-z0-9._-]+$ ]]
+          echo "::add-mask::$key"
+          echo "FLAGSMITH_MANAGEMENT_KEY=$key" >> "$GITHUB_ENV"
+      - name: Seed environments and run live integration tests
+        run: |
+          node --env-file=.env scripts/seed.ts --confirm
+          node --env-file=.env scripts/demo-key.ts
+          node --env-file=.env -e 'console.log("::add-mask::"+process.env.FLAGPILOT_DEMO_KEY)'
+          node --env-file=.env scripts/development-drift.ts --confirm
+          node --env-file=.env node_modules/vitest/vitest.mjs run tests/live --reporter=junit --outputFile="$RUNNER_TEMP/live.xml" > "$RUNNER_TEMP/live-private.log" 2>&1
+      - name: Start both apps and exercise incident recovery
+        run: |
+          node --env-file=.env scripts/app.mjs web --production > /tmp/web.log 2>&1 &
+          node --env-file=.env scripts/app.mjs demo --production > /tmp/demo.log 2>&1 &
+          curl --retry 30 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3000/ >/dev/null
+          curl --retry 30 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3001/ >/dev/null
+          node --env-file=.env node_modules/@playwright/test/cli.js test > "$RUNNER_TEMP/browser-private.log" 2>&1
+      - name: Verify persistence after recreating the isolated containers
+        id: persistence
+        run: |
+          set -eu
+          node --env-file=.env packages/cli/index.ts flags 'Demo Production' --json > "$RUNNER_TEMP/flags-before.json"
+          node --env-file=.env packages/cli/index.ts snapshot 'Demo Production' --confirm --json > "$RUNNER_TEMP/snapshot.json"
+          docker compose down
+          docker compose up -d --wait --wait-timeout 360
+          node --env-file=.env packages/cli/index.ts flags 'Demo Production' --json > "$RUNNER_TEMP/flags-after.json"
+          node --env-file=.env packages/cli/index.ts impact 'Demo Production' demo-member --json > "$RUNNER_TEMP/identity-after.json"
+          cmp "$RUNNER_TEMP/flags-before.json" "$RUNNER_TEMP/flags-after.json"
+          node --env-file=.env packages/cli/index.ts snapshots 'Demo Production' --json > "$RUNNER_TEMP/snapshots-after.json"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const read = name => JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/' + name + '.json', 'utf8'));
+          assert.deepEqual(read('identity-after'), {identity:'demo-member', experimental:false, failureInjection:false});
+          assert.ok(read('snapshots-after').some(snapshot => snapshot.id === read('snapshot').id));
+          JS
+      - name: Collect shareable evidence
+        if: always()
+        run: |
+          mkdir -p ci-evidence
+          python3 scripts/ci-evidence.py
+          echo 'persistence: ${{ steps.persistence.outcome }}' > ci-evidence/persistence.log
+          docker compose ps -a --format '{{.Service}} {{.State}}' > ci-evidence/services.log || true
+      - name: Upload acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: acceptance-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 3
+          path: |
+            ci-evidence/
+            test-results/**/overview.png
+            test-results/**/review.png
+            test-results/**/video.webm
+      - name: Require complete release evidence
+        if: success()
+        run: |
+          for suite in unit live browser; do test -s "ci-evidence/$suite.xml"; done
+          for media in overview.png review.png video.webm; do
+            test -n "$(find test-results -type f -name "$media" -size +0c -print -quit)"
+          done
+      - name: Remove disposable test services
+        if: always()
+        run: docker compose down --volumes --remove-orphans
